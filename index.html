@@ -354,6 +354,22 @@
   .af-ver.ok{background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand)}
   .af-ver.no{background:var(--bad-bg);box-shadow:inset 3px 0 0 var(--bad)}
   .af-avisos{margin:0;padding:10px 14px 10px 30px;border-radius:10px;background:var(--warn-bg);font-size:13px;display:grid;gap:4px}
+  /* resumen: otras mermas resaltada y avisos con sus cartas */
+  .kpi.gold{box-shadow:inset 0 3px 0 var(--c-otras)}
+  .kpi.gold .kpi-value{color:var(--c-otras)}
+  .avlist{display:grid;gap:8px}
+  .avlist details{border-radius:8px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+  .avlist summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;list-style:none}
+  .avlist summary::-webkit-details-marker{display:none}
+  .avlist summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:8px}
+  .avlist summary .go{color:var(--brand);font-size:12.5px;font-weight:600;white-space:nowrap}
+  .avlist details[open] summary .go::after{content:" ▲"} .avlist details:not([open]) summary .go::after{content:" ▼"}
+  .avlist .scroll{padding:0 12px 12px;width:0;min-width:100%;box-sizing:border-box}
+  .avlist details{min-width:0}
+  .avlist table{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+  .avlist td.mot{white-space:normal;min-width:260px;color:var(--ink)}
+  .avlist .cnt{font:700 15px/1 var(--sans);font-variant-numeric:tabular-nums}
+  .av-ok{margin:0;color:var(--brand);font-weight:600}
   @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 <style>body{margin:0}</style>
@@ -432,51 +448,41 @@
       <button class="btn primary" type="button" data-go="cargar" id="resEmptyB">Ir a Cargar archivos</button>
     </div>
     <div id="resBody" class="view">
+      <p class="small muted" id="resPeriodo" style="margin:0"></p>
       <section class="kpis" id="kpis" aria-label="Números principales"></section>
 
-      <section class="card" id="cardEstado" hidden aria-labelledby="hEstado">
-        <div class="card-head"><h2 id="hEstado">Estado de los pendientes de Finnegans</h2><span class="sub" id="estadoSub"></span></div>
-        <div class="card-body">
-          <div class="status-bar" id="estadoBar" role="img"></div>
-          <div class="status-grid" id="estadoGrid"></div>
-        </div>
+      <section class="card" aria-labelledby="hComp">
+        <div class="card-head"><h2 id="hComp">¿Quién descuenta de más?</h2><span class="sub">Otras mermas: lo que cada comprador descontó por encima de la tabla de humedad</span></div>
+        <div class="card-body"><div class="af-bars" id="compBars"></div></div>
+        <details class="twin"><summary>Ver datos</summary>
+          <div class="scroll"><table><thead><tr><th>Comprador</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Humedad prom.</th><th class="num">Merma humedad</th><th class="num">Otras mermas</th><th class="num">Kg finales</th></tr></thead><tbody id="tbComp"></tbody></table></div>
+        </details>
       </section>
 
-      <div class="grid2">
-        <section class="card" aria-labelledby="hGrano">
-          <div class="card-head"><h2 id="hGrano">Merma por grano</h2><span class="sub">% del peso recibido</span></div>
-          <div class="card-body">
-            <div class="legend"><span><i class="sw" style="background:var(--c-hum)"></i>Merma de humedad</span><span><i class="sw" style="background:var(--c-otras)"></i>Otras mermas</span></div>
-            <div class="chart" id="chGrano"></div>
-          </div>
-          <details class="twin"><summary>Ver datos</summary>
-            <div class="scroll"><table><thead><tr><th>Grano</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Humedad prom.</th><th class="num">Merma humedad</th><th class="num">Otras mermas</th><th class="num">Kg finales</th></tr></thead><tbody id="tbGrano"></tbody></table></div>
-          </details>
-        </section>
-        <section class="card" aria-labelledby="hFuente">
-          <div class="card-head"><h2 id="hFuente">Merma por archivo del comprador</h2><span class="sub">% del peso recibido</span></div>
-          <div class="card-body">
-            <div class="legend"><span><i class="sw" style="background:var(--c-hum)"></i>Merma de humedad</span><span><i class="sw" style="background:var(--c-otras)"></i>Otras mermas</span></div>
-            <div class="chart" id="chFuente"></div>
-          </div>
-          <details class="twin"><summary>Ver datos</summary>
-            <div class="scroll"><table><thead><tr><th>Archivo</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Humedad prom.</th><th class="num">Merma humedad</th><th class="num">Otras mermas</th><th class="num">Kg finales</th></tr></thead><tbody id="tbFuente"></tbody></table></div>
-          </details>
-        </section>
-      </div>
+      <section class="card" aria-labelledby="hAvisos">
+        <div class="card-head"><h2 id="hAvisos">Para revisar</h2><span class="sub" id="avisosSub"></span></div>
+        <div class="card-body"><div class="avlist" id="avisos"></div></div>
+      </section>
+
+      <section class="card" aria-labelledby="hGrano">
+        <div class="card-head"><h2 id="hGrano">Merma por grano</h2><span class="sub">% del peso recibido</span></div>
+        <div class="card-body">
+          <div class="legend"><span><i class="sw" style="background:var(--c-hum)"></i>Merma de humedad</span><span><i class="sw" style="background:var(--c-otras)"></i>Otras mermas</span></div>
+          <div class="chart" id="chGrano"></div>
+        </div>
+        <details class="twin"><summary>Ver datos</summary>
+          <div class="scroll"><table><thead><tr><th>Grano</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Humedad prom.</th><th class="num">Merma humedad</th><th class="num">Otras mermas</th><th class="num">Kg finales</th></tr></thead><tbody id="tbGrano"></tbody></table></div>
+        </details>
+      </section>
 
       <section class="card" aria-labelledby="hDia">
-        <div class="card-head"><h2 id="hDia">Kg recibidos por día de descarga</h2><span class="sub" id="diaSub"></span></div>
+        <div class="card-head"><h2 id="hDia">Toneladas recibidas por día de descarga</h2><span class="sub" id="diaSub"></span></div>
         <div class="card-body"><div class="chart" id="chDia"></div></div>
         <details class="twin"><summary>Ver datos</summary>
           <div class="scroll"><table><thead><tr><th>Fecha</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Merma total</th><th class="num">Kg finales</th></tr></thead><tbody id="tbDia"></tbody></table></div>
         </details>
       </section>
 
-      <section class="card" aria-labelledby="hAvisos">
-        <div class="card-head"><h2 id="hAvisos">Para revisar</h2><span class="sub" id="avisosSub"></span></div>
-        <div class="card-body"><ul class="alist" id="avisos"></ul></div>
-      </section>
     </div>
   </section>
 
@@ -854,7 +860,7 @@
   </section>
 </main>
 
-<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 30/11/26 a</p>
+<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 1/12/26 a</p>
 
 <div class="tip" id="tip" role="status" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1654,7 +1660,6 @@
   function renderCharts(){
     if (!chartData || $("#view-resumen").hidden || $("#resBody").hidden) return;
     hbarChart($("#chGrano"), chartData.grano, "grano");
-    hbarChart($("#chFuente"), chartData.fuente, "archivo");
     colChart($("#chDia"), chartData.dia);
   }
 
@@ -1693,48 +1698,48 @@
     state.rows.forEach(function(r){ if (r.ctg) m.set("t:" + r.ctg, r); if (r.cp) m.set("c:" + cpDigits(r.cp), r); });
     return function(p){ return p.ctg ? m.get("t:" + p.ctg) || null : (p.cp ? m.get("c:" + cpDigits(p.cp)) || null : null); };
   }
+  // Toneladas con un decimal: 4.145.380 kg → "4.145,4 t"
+  var nfT = new Intl.NumberFormat("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
+  function fmtT(kg){ return kg == null ? "–" : nfT.format(kg / 1000) + " t"; }
   function renderKpis(t, list){
     var ni = list.filter(exportable).length, pend = hasPend();
     var tiles = [
       ["Listas para el IMPORTCERT", String(ni), pend ? "de " + pendScope().length + " cartas pendientes en Finnegans" : "cartas completas para certificar", "hl"],
-      ["Kg recibidos", big(t.origen), t.n + (t.n === 1 ? " carta de porte" : " cartas de porte"), ""],
-      ["Merma de humedad", big(t.mh), pct(t.mh, t.origen) + " del recibido", ""],
-      ["Otras mermas", big(t.otras), pct(t.otras, t.origen) + " del recibido", ""],
-      ["Mermas totales", pct(t.mh + t.otras, t.origen), big(t.mh + t.otras) + " kg sobre lo recibido", ""],
-      ["Kg finales", big(t.fin), pct(t.fin, t.origen) + " del recibido", ""]
+      ["Recibido", fmtT(t.origen), t.n + (t.n === 1 ? " carta de porte" : " cartas de porte"), ""],
+      ["Merma de humedad", fmtT(t.mh), pct(t.mh, t.origen) + " del recibido · por tabla", ""],
+      ["Otras mermas", fmtT(t.otras), pct(t.otras, t.origen) + " · descontado de más por el comprador", "gold"],
+      ["Mermas totales", pct(t.mh + t.otras, t.origen), fmtT(t.mh + t.otras) + " sobre lo recibido", ""],
+      ["Final", fmtT(t.fin), pct(t.fin, t.origen) + " del recibido", ""]
     ];
     $("#kpis").innerHTML = tiles.map(function(c){
       return '<div class="kpi ' + c[3] + '"><span class="kpi-label">' + c[0] + '</span><span class="kpi-value">' + c[1] + '</span><span class="kpi-sub">' + c[2] + "</span></div>";
     }).join("");
   }
-  function renderEstado(){
-    var card = $("#cardEstado"), pend = hasPend();
-    card.hidden = !pend;
-    if (!pend) return;
-    var find = rowFinder(), a = 0, b = 0, c = 0, scope = pendScope();
-    scope.forEach(function(p){ var r = find(p); if (!r) c++; else if (importable(r)) a++; else b++; });
-    var total = a + b + c;
-    $("#estadoSub").textContent = total + (total === 1 ? " carta pendiente" : " cartas pendientes");
-    var segs = [
-      {n:a, color:"var(--st-good)", label:"Listas para el IMPORTCERT", go:"cartas", estado:"si", warn:"ok"},
-      {n:b, color:"var(--st-warn)", label:"Con aviso: no entran todavía", go:"cartas", estado:"si", warn:"block"},
-      {n:c, color:"var(--st-none)", label:"Sin descarga del comprador", go:"pendientes", estado:"", warn:""}
-    ];
-    var bar = $("#estadoBar");
-    bar.replaceChildren();
-    bar.setAttribute("aria-label", segs.map(function(sg){ return sg.label + ": " + sg.n; }).join(", "));
-    segs.forEach(function(sg){
-      if (!sg.n) return;
-      var e = document.createElement("span");
-      e.style.flex = sg.n + " 1 0"; e.style.background = sg.color; e.title = sg.label + ": " + sg.n;
-      bar.appendChild(e);
-    });
-    if (!total){ var z = document.createElement("span"); z.style.flex = "1 1 0"; z.style.background = "var(--grid)"; bar.appendChild(z); }
-    $("#estadoGrid").innerHTML = segs.map(function(sg){
-      return '<div class="status-item fija">' +
-        '<span class="l"><i class="sw" style="background:' + sg.color + '"></i>' + sg.label + '</span>' +
-        '<span class="n">' + sg.n + '</span><span class="p">' + (total ? fmtPct(sg.n / total * 100, 0) : "–") + " de los pendientes</span></div>";
-    }).join("");
+  // Comprador o entregador de cada carta, según el formato del archivo que la trajo
+  var COMPRADORES = [["la costa", "La Costa Cereales"], ["entregas del sur", "Entregas del Sur"], ["williams", "Williams Entregas"], ["aca", "ACA"], ["cargill", "Cargill"], ["descargas", "Cargill"]];
+  function compradorDe(r){
+    var f = String(fuenteDe(r) || ""), l = f.toLowerCase();
+    for (var i = 0; i < COMPRADORES.length; i++) if (l === COMPRADORES[i][0] || l.indexOf(COMPRADORES[i][0]) >= 0 && COMPRADORES[i][0].length > 3) return COMPRADORES[i][1];
+    return f || "Sin comprador";
+  }
+  // Ranking por % de otras mermas (lo descontado por encima de la tabla), de mayor a menor
+  function renderComp(rows){
+    rows = rows.slice().sort(function(a, b){ return b.pO - a.pO || b.origen - a.origen; });
+    var max = Math.max.apply(null, rows.map(function(r){ return r.pO; }).concat([0.0001]));
+    $("#compBars").innerHTML = rows.length ? rows.map(function(r){
+      return '<div class="af-bar"><span><b>' + esc(r.label) + '</b><br><span class="small muted">' + r.n + (r.n === 1 ? " carta" : " cartas") + " · " + fmtT(r.origen) +
+        '</span></span><span class="t"><span style="width:' + (r.pO / max * 100) + '%;background:var(--c-otras)"></span></span><span class="v"><b>' + fmtPct(r.pO) + "</b> · " + fmtT(Math.max(r.otras, 0)) +
+        '<br><span class="small">humedad por tabla ' + fmtPct(r.pH) + "</span></span></div>";
+    }).join("") : '<p class="muted small" style="margin:0">Sin datos.</p>';
+  }
+  function renderPeriodo(d){
+    var ult = null;
+    state.files.forEach(function(f){ if (f.en && (!ult || f.en > ult.en)) ult = f; });
+    var partes = [];
+    if (d.length) partes.push(d.length === 1 ? "Descargas del " + fmtDate(d[0].fecha) : "Descargas del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha));
+    if (ult) partes.push("último archivo cargado el " + ult.en.getDate() + "/" + (ult.en.getMonth() + 1) + " a las " + String(ult.en.getHours()).padStart(2, "0") + ":" +
+      String(ult.en.getMinutes()).padStart(2, "0") + (ult.por ? " por " + ult.por.split("@")[0] : ""));
+    $("#resPeriodo").textContent = partes.join(" · ");
   }
   var BLOQUEAN = ["cod", "grain", "fin", "tab", "neg", "ctg", "fecha", "cp"];
   function flagLabel(f){
@@ -1747,15 +1752,41 @@
     list.forEach(function(r){ r.flags.forEach(function(f){ c[f] = (c[f] || 0) + 1; }); });
     return c;
   }
+  // El motivo de cada aviso, en palabras, para una carta
+  function avisoDetalle(r, f){
+    var kg = function(n){ return n == null ? "–" : fmtKg(n) + " kg"; };
+    switch (f){
+      case "neg": return "El comprador descontó menos que la tabla: con " + (r.hum != null ? fmtHum(r.hum) + " %" : "esa humedad") + " la tabla da " + kg(r.mh) +
+        " y el comprador terminó en " + kg(r.fin) + " (" + kg(-r.otras) + " de diferencia). Si se certifica, Finnegans queda con menos kg que el comprador.";
+      case "tab": return "Humedad " + (r.hum != null ? fmtHum(r.hum) + " %" : "") + " fuera de la tabla de humedad.";
+      case "fin": return "El comprador no informa los kg finales.";
+      case "cod": return "El grano \u201c" + (r.prod || "") + "\u201d no tiene código en Finnegans.";
+      case "grain": return "El archivo no dice el grano: elegilo en Cargar archivos.";
+      case "mhd": return "El comprador descontó " + kg(r.mhDif) + " de humedad y la tabla da " + kg(r.mh) + ".";
+      case "hfix": return "La humedad venía como " + String(r.humFix).replace(".", ",") + " y se tomó " + fmtHum(r.hum) + " %.";
+      case "dif": return "Otro archivo informa otros kg finales para esta carta.";
+      case "ctg": return "Falta el CTG.";
+      case "fecha": return "Falta la fecha de descarga.";
+      case "cp": return "Falta la carta de porte.";
+    }
+    return flagLabel(f);
+  }
   function renderAvisos(list){
-    var c = flagCounts(list), keys = Object.keys(c).sort(function(a, b){ return c[b] - c[a]; });
+    var c = flagCounts(list), keys = Object.keys(c).sort(function(a, b){
+      return (BLOQUEAN.indexOf(b) >= 0) - (BLOQUEAN.indexOf(a) >= 0) || c[b] - c[a];
+    });
     var cartas = list.filter(function(r){ return r.flags.length; }).length;
     $("#avisosSub").textContent = cartas ? cartas + (cartas === 1 ? " carta con aviso" : " cartas con aviso") : "";
     $("#avisos").innerHTML = keys.length ? keys.map(function(f){
-      var bloquea = BLOQUEAN.indexOf(f) >= 0;
-      return '<li><div class="aviso"><span><span class="pill ' + (bloquea ? "bad" : "warn") + '">' + (bloquea ? "No entra" : "Revisar") + "</span> " +
-        esc(flagLabel(f)) + '</span><span class="cnt">' + c[f] + "</span></div></li>";
-    }).join("") : '<li class="muted">Todo en orden: ninguna carta tiene avisos.</li>';
+      var bloquea = BLOQUEAN.indexOf(f) >= 0, rs = list.filter(function(r){ return r.flags.indexOf(f) >= 0; });
+      return '<details><summary><span><span class="pill ' + (bloquea ? "bad" : "warn") + '">' + (bloquea ? "No entra al IMPORTCERT" : "Revisar") + "</span> " +
+        esc(flagLabel(f)) + '</span><span><b class="cnt">' + c[f] + '</b> <span class="go">Ver cartas</span></span></summary>' +
+        '<div class="scroll"><table><thead><tr><th>CTG</th><th>Carta de porte</th><th>Comprador</th><th>Grano</th><th class="num">Kg recibidos</th><th>Motivo</th></tr></thead><tbody>' +
+        rs.map(function(r){
+          return '<tr><td class="code">' + esc(r.ctg || "–") + '</td><td class="code">' + esc(r.cp || "–") + "</td><td>" + esc(compradorDe(r)) + "</td><td>" + esc(granoDe(r)) +
+            '</td><td class="num">' + fmtKg(r.origen) + '</td><td class="mot">' + esc(avisoDetalle(r, f)) + "</td></tr>";
+        }).join("") + "</tbody></table></div></details>";
+    }).join("") : '<p class="av-ok">✓ Todo en orden: ninguna carta tiene avisos.</p>';
   }
   function renderWarnSelect(){
     var sel = $("#fWarn"), cur = sel.value, c = flagCounts(state.rows);
@@ -1901,11 +1932,13 @@
     $("#resEmptyP").hidden = esperando;
     $("#resEmptyB").hidden = esperando;
 
-    renderFiles(); renderKpis(t, base); renderEstado(); renderAvisos(base);
-    chartData = {grano:mermaRows(group(base, granoDe)), fuente:mermaRows(group(base, fuenteDe)), dia:diaPoints(base)};
+    renderFiles(); renderKpis(t, base); renderAvisos(base);
+    chartData = {grano:mermaRows(group(base, granoDe)), dia:diaPoints(base)};
+    var comp = mermaRows(group(base, compradorDe));
+    renderComp(comp); twinRows($("#tbComp"), comp);
     twinRows($("#tbGrano"), chartData.grano);
-    twinRows($("#tbFuente"), chartData.fuente);
     var d = chartData.dia;
+    renderPeriodo(d);
     $("#diaSub").textContent = d.length ? (d.length === 1 ? fmtDate(d[0].fecha) : "Del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha)) : "";
     $("#tbDia").innerHTML = d.length ? d.map(function(p){
       return "<tr><td>" + fmtDate(p.fecha) + '</td><td class="num">' + p.n + '</td><td class="num">' + fmtKg(p.origen) +

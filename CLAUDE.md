@@ -147,10 +147,10 @@ Facturas de las acondicionadoras (secado, paritaria, zarandeo, fumigación, mezc
 - **Quitar y vaciar:** quitar un archivo o "Vaciar todo" borra los documentos de la base para todos.
 
 ## Diseño
-- **Versión visible:** al final del pie de página va "Versión d/m/aa + letra" (hoy "Versión 30/11/26 a"). Cambiarla en cada publicación, así se puede ver si el navegador ya tomó la versión nueva (GitHub Pages y el navegador guardan la anterior unos minutos).
+- **Versión visible:** al final del pie de página va "Versión d/m/aa + letra" (hoy "Versión 1/12/26 a"). Cambiarla en cada publicación, así se puede ver si el navegador ya tomó la versión nueva (GitHub Pages y el navegador guardan la anterior unos minutos).
 - Franja verde AED (`--brand-deep`) con el logo Grupo Duhau embebido como webp, y seis pestañas: Resumen, Cargar archivos, Control de facturas, Acondicionamiento, Pendiente acondicionadora y Facturas de acondicionamiento.
 - Las pestañas "Cartas de porte" y "Pendientes Finnegans" se sacaron porque no se usaban (pedido de Luis, 20/10/2026). Sus vistas (`view-cartas`, `view-pendientes`) siguen en el HTML, ocultas, porque el código las sigue llenando; para volver a mostrarlas hay que reponer el botón en `.tabs` y sumarlas a `TABS`. En el Resumen, las tarjetas de estado y la lista "Para revisar" ya no son enlaces.
-- **Resumen:** seis tarjetas arriba: Listas para el IMPORTCERT, Kg recibidos, Merma de humedad, Otras mermas, Mermas totales y Kg finales. "Mermas totales" = (merma de humedad + otras mermas) ÷ kg recibidos, en %; respeta los filtros de arriba.
+- **Resumen (rediseñado el 1/12/2026 con Luis):** arriba el período de las descargas y el último archivo cargado (`renderPeriodo()`); seis tarjetas en toneladas con un decimal (`fmtT()`): Listas para el IMPORTCERT, Recibido, Merma de humedad, Otras mermas (resaltada en dorado: lo que el comprador descontó por encima de la tabla), Mermas totales (%) y Final. Después "¿Quién descuenta de más?": ranking por comprador del % de otras mermas (`compradorDe()` saca el comprador del formato del archivo; `renderComp()`); "Para revisar" con cada aviso desplegable y sus cartas (CTG, CP, comprador, grano, kg, motivo en palabras con `avisoDetalle()`); merma por grano y toneladas por día. Se sacaron el cuadro "Estado de los pendientes de Finnegans" (cargan solo lo que tiene descarga) y "Merma por archivo del comprador".
 - Colores de gráficos, validados para daltonismo:
   - claro: humedad `#2A78D6`, otras mermas `#B8860B`, kg `#1F7A37`;
   - oscuro: `#3987E5`, `#B58714`, `#3A9D52`.
