@@ -443,11 +443,22 @@
   <!-- RESUMEN -->
   <section class="view" id="view-resumen" role="tabpanel" aria-labelledby="tab-resumen">
     <div class="card empty-state" id="resEmpty" hidden>
-      <h2 id="resEmptyT">Todavía no hay datos cargados</h2>
-      <p id="resEmptyP">Cargá el listado de pendientes de Finnegans y las descargas de los compradores. El tablero cruza los CTG y te muestra qué hay que certificar.</p>
+      <h2 id="resEmptyT">Todavía no hay cartas en el historial</h2>
+      <p id="resEmptyP">El Resumen muestra todo lo que se fue certificando. Cada vez que bajás el IMPORTCERT para Finnegans, esas cartas se suman al historial (sin repetirse).</p>
       <button class="btn primary" type="button" data-go="cargar" id="resEmptyB">Ir a Cargar archivos</button>
     </div>
     <div id="resBody" class="view">
+      <div class="af-filtros">
+        <select id="hPer" aria-label="Período">
+          <option value="todo">Todo el historial</option>
+          <option value="mes">Este mes</option>
+          <option value="mesant">Mes anterior</option>
+          <option value="3m">Últimos 3 meses</option>
+          <option value="12m">Últimos 12 meses</option>
+        </select>
+        <select id="hGr" aria-label="Grano"></select>
+        <select id="hCo" aria-label="Comprador"></select>
+      </div>
       <p class="small muted" id="resPeriodo" style="margin:0"></p>
       <section class="kpis" id="kpis" aria-label="Números principales"></section>
 
@@ -459,9 +470,15 @@
         </details>
       </section>
 
-      <section class="card" aria-labelledby="hAvisos">
-        <div class="card-head"><h2 id="hAvisos">Para revisar</h2><span class="sub" id="avisosSub"></span></div>
-        <div class="card-body"><div class="avlist" id="avisos"></div></div>
+      <section class="card" aria-labelledby="hMes">
+        <div class="card-head"><h2 id="hMes">Mermas mes a mes</h2><span class="sub">% del peso recibido, por mes de descarga</span></div>
+        <div class="card-body">
+          <div class="legend"><span><i class="sw" style="background:var(--c-hum)"></i>Merma de humedad</span><span><i class="sw" style="background:var(--c-otras)"></i>Otras mermas</span></div>
+          <div class="chart" id="chMes"></div>
+        </div>
+        <details class="twin"><summary>Ver datos</summary>
+          <div class="scroll"><table><thead><tr><th>Mes</th><th class="num">Cartas</th><th class="num">Kg recibidos</th><th class="num">Humedad prom.</th><th class="num">Merma humedad</th><th class="num">Otras mermas</th><th class="num">Kg finales</th></tr></thead><tbody id="tbMes"></tbody></table></div>
+        </details>
       </section>
 
       <section class="card" aria-labelledby="hGrano">
@@ -517,6 +534,11 @@
         <ul class="src-files" id="listBuy"></ul>
       </div>
     </section>
+    <section class="card" aria-labelledby="hAvisos">
+      <div class="card-head"><h2 id="hAvisos">Para revisar antes de bajar el IMPORTCERT</h2><span class="sub" id="avisosSub"></span></div>
+      <div class="card-body"><div class="avlist" id="avisos"></div></div>
+    </section>
+
     <section class="card" aria-labelledby="hFormatos">
       <div class="card-head"><h2 id="hFormatos">Formatos que reconoce</h2></div>
       <div class="card-body">
@@ -860,7 +882,7 @@
   </section>
 </main>
 
-<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 1/12/26 a</p>
+<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 1/12/26 b</p>
 
 <div class="tip" id="tip" role="status" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1659,6 +1681,7 @@
   var chartData = null;
   function renderCharts(){
     if (!chartData || $("#view-resumen").hidden || $("#resBody").hidden) return;
+    hbarChart($("#chMes"), chartData.mes, "mes");
     hbarChart($("#chGrano"), chartData.grano, "grano");
     colChart($("#chDia"), chartData.dia);
   }
@@ -1701,20 +1724,6 @@
   // Toneladas con un decimal: 4.145.380 kg → "4.145,4 t"
   var nfT = new Intl.NumberFormat("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
   function fmtT(kg){ return kg == null ? "–" : nfT.format(kg / 1000) + " t"; }
-  function renderKpis(t, list){
-    var ni = list.filter(exportable).length, pend = hasPend();
-    var tiles = [
-      ["Listas para el IMPORTCERT", String(ni), pend ? "de " + pendScope().length + " cartas pendientes en Finnegans" : "cartas completas para certificar", "hl"],
-      ["Recibido", fmtT(t.origen), t.n + (t.n === 1 ? " carta de porte" : " cartas de porte"), ""],
-      ["Merma de humedad", fmtT(t.mh), pct(t.mh, t.origen) + " del recibido · por tabla", ""],
-      ["Otras mermas", fmtT(t.otras), pct(t.otras, t.origen) + " · descontado de más por el comprador", "gold"],
-      ["Mermas totales", pct(t.mh + t.otras, t.origen), fmtT(t.mh + t.otras) + " sobre lo recibido", ""],
-      ["Final", fmtT(t.fin), pct(t.fin, t.origen) + " del recibido", ""]
-    ];
-    $("#kpis").innerHTML = tiles.map(function(c){
-      return '<div class="kpi ' + c[3] + '"><span class="kpi-label">' + c[0] + '</span><span class="kpi-value">' + c[1] + '</span><span class="kpi-sub">' + c[2] + "</span></div>";
-    }).join("");
-  }
   // Comprador o entregador de cada carta, según el formato del archivo que la trajo
   var COMPRADORES = [["la costa", "La Costa Cereales"], ["entregas del sur", "Entregas del Sur"], ["williams", "Williams Entregas"], ["aca", "ACA"], ["cargill", "Cargill"], ["descargas", "Cargill"]];
   function compradorDe(r){
@@ -1732,15 +1741,85 @@
         '<br><span class="small">humedad por tabla ' + fmtPct(r.pH) + "</span></span></div>";
     }).join("") : '<p class="muted small" style="margin:0">Sin datos.</p>';
   }
-  function renderPeriodo(d){
-    var ult = null;
-    state.files.forEach(function(f){ if (f.en && (!ult || f.en > ult.en)) ult = f; });
-    var partes = [];
-    if (d.length) partes.push(d.length === 1 ? "Descargas del " + fmtDate(d[0].fecha) : "Descargas del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha));
-    if (ult) partes.push("último archivo cargado el " + ult.en.getDate() + "/" + (ult.en.getMonth() + 1) + " a las " + String(ult.en.getHours()).padStart(2, "0") + ":" +
-      String(ult.en.getMinutes()).padStart(2, "0") + (ult.por ? " por " + ult.por.split("@")[0] : ""));
-    $("#resPeriodo").textContent = partes.join(" · ");
+  /* ---------- historial de lo certificado ---------- */
+  // Cada vez que se baja el IMPORTCERT, sus cartas se guardan en la colección "historial":
+  // un documento por mes de descarga ("2026-11") con un mapa cartas[CTG]. La misma carta bajada de nuevo se actualiza.
+  // El Resumen se arma con este historial, no con lo cargado en el momento.
+  var hist = [], histListo = false;
+  function isoDe(f){ return f ? f.y + "-" + String(f.m).padStart(2, "0") + "-" + String(f.d).padStart(2, "0") : ""; }
+  function deIso(s){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? {y:+m[1], m:+m[2], d:+m[3]} : null; }
+  function histGuardar(list){
+    if (!db || !usuario) return Promise.resolve();
+    var hoy = new Date(), cert = isoDe({y:hoy.getFullYear(), m:hoy.getMonth() + 1, d:hoy.getDate()}), porMes = {};
+    list.forEach(function(r){
+      if (!r.ctg) return;
+      var f = isoDe(r.fecha) || cert, mes = f.slice(0, 7), g = grano(r.prod);
+      (porMes[mes] = porMes[mes] || {})[r.ctg] = {ctg:r.ctg, cp:r.cp || "", fecha:f, comprador:compradorDe(r), grano:g ? titleCase(g.label) : granoDe(r),
+        origen:r.origen, hum:r.hum == null ? null : r.hum, mh:r.mh || 0, otras:r.otras || 0, fin:r.fin, cert:cert, por:usuario.email};
+    });
+    var b = db.batch();
+    Object.keys(porMes).forEach(function(mes){ b.set(db.collection("historial").doc(mes), {cartas:porMes[mes]}, {merge:true}); });
+    return b.commit().catch(errorDb);
   }
+  function histFiltrado(){
+    var per = $("#hPer").value, gr = $("#hGr").value, co = $("#hCo").value, hoy = new Date();
+    var ym = function(y, m){ return y * 12 + (m - 1); }, act = ym(hoy.getFullYear(), hoy.getMonth() + 1);
+    return hist.filter(function(r){
+      var f = r.fecha, k = f ? ym(f.y, f.m) : null;
+      if (per === "mes" && k !== act) return false;
+      if (per === "mesant" && k !== act - 1) return false;
+      if (per === "3m" && (k == null || k < act - 2)) return false;
+      if (per === "12m" && (k == null || k < act - 11)) return false;
+      if (gr && r.grano !== gr) return false;
+      if (co && r.comprador !== co) return false;
+      return true;
+    });
+  }
+  var MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  function renderHist(){
+    fillSelect($("#hGr"), Array.from(new Set(hist.map(function(r){ return r.grano; }))).sort(), "Todos los granos");
+    fillSelect($("#hCo"), Array.from(new Set(hist.map(function(r){ return r.comprador; }))).sort(), "Todos los compradores");
+    var vacio = !hist.length, esperando = !!usuario && !histListo;
+    $("#resEmpty").hidden = !vacio;
+    $("#resBody").hidden = vacio;
+    $("#resEmptyT").textContent = esperando ? "Cargando el historial…" : "Todavía no hay cartas en el historial";
+    $("#resEmptyP").hidden = esperando;
+    $("#resEmptyB").hidden = esperando;
+    if (vacio){ chartData = null; return; }
+    var list = histFiltrado(), t = sums(list);
+    var tiles = [
+      ["Cartas certificadas", String(t.n), t.n === 1 ? "carta en el período" : "cartas en el período", "hl"],
+      ["Recibido", fmtT(t.origen), "toneladas que entraron", ""],
+      ["Merma de humedad", fmtT(t.mh), pct(t.mh, t.origen) + " del recibido · por tabla", ""],
+      ["Otras mermas", fmtT(t.otras), pct(t.otras, t.origen) + " · descontado de más por el comprador", "gold"],
+      ["Mermas totales", pct(t.mh + t.otras, t.origen), fmtT(t.mh + t.otras) + " sobre lo recibido", ""],
+      ["Final", fmtT(t.fin), pct(t.fin, t.origen) + " del recibido", ""]
+    ];
+    $("#kpis").innerHTML = tiles.map(function(c){
+      return '<div class="kpi ' + c[3] + '"><span class="kpi-label">' + c[0] + '</span><span class="kpi-value">' + c[1] + '</span><span class="kpi-sub">' + c[2] + "</span></div>";
+    }).join("");
+    var comp = mermaRows(group(list, function(r){ return r.comprador; }));
+    renderComp(comp); twinRows($("#tbComp"), comp);
+    var porMes = group(list.filter(function(r){ return r.fecha; }), function(r){ return r.fecha.y + "-" + String(r.fecha.m).padStart(2, "0"); });
+    var meses = mermaRows(porMes).sort(function(a, b){ return a.label.localeCompare(b.label); }).map(function(r){
+      var p = r.label.split("-"); r.label = MESES[+p[1] - 1] + " " + p[0]; return r;
+    });
+    chartData = {grano:mermaRows(group(list, function(r){ return r.grano; })), dia:diaPoints(list), mes:meses};
+    twinRows($("#tbMes"), meses);
+    twinRows($("#tbGrano"), chartData.grano);
+    var d = chartData.dia;
+    $("#diaSub").textContent = d.length ? (d.length === 1 ? fmtDate(d[0].fecha) : "Del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha)) : "";
+    $("#tbDia").innerHTML = d.length ? d.map(function(p){
+      return "<tr><td>" + fmtDate(p.fecha) + '</td><td class="num">' + p.n + '</td><td class="num">' + fmtKg(p.origen) +
+        '</td><td class="num">' + fmtPct(pctNum(p.merma, p.origen)) + '</td><td class="num">' + fmtKg(p.fin) + "</td></tr>";
+    }).join("") : '<tr class="empty"><td colspan="5">Sin datos.</td></tr>';
+    var ult = null;
+    hist.forEach(function(r){ if (r.cert && (!ult || r.cert > ult.cert)) ult = r; });
+    $("#resPeriodo").textContent = [d.length ? "Descargas del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha) : "",
+      ult ? "última carta certificada el " + fmtDate(deIso(ult.cert)) + (ult.por ? " por " + ult.por.split("@")[0] : "") : ""].filter(Boolean).join(" · ");
+    renderCharts();
+  }
+  ["#hPer", "#hGr", "#hCo"].forEach(function(sel){ $(sel).addEventListener("change", renderHist); });
   var BLOQUEAN = ["cod", "grain", "fin", "tab", "neg", "ctg", "fecha", "cp"];
   function flagLabel(f){
     if (f === "mhd") return "Merma de humedad del comprador distinta a la tabla";
@@ -1924,31 +2003,12 @@
 
     var base = filtered(true), t = sums(base);
     lastList = base;
-    var vacio = !state.rows.length && !state.pend.length;
-    var esperando = !!usuario && !(listos.a && listos.p);
-    $("#resEmpty").hidden = !vacio;
-    $("#resBody").hidden = vacio;
-    $("#resEmptyT").textContent = esperando ? "Cargando los datos compartidos…" : "Todavía no hay datos cargados";
-    $("#resEmptyP").hidden = esperando;
-    $("#resEmptyB").hidden = esperando;
-
-    renderFiles(); renderKpis(t, base); renderAvisos(base);
-    chartData = {grano:mermaRows(group(base, granoDe)), dia:diaPoints(base)};
-    var comp = mermaRows(group(base, compradorDe));
-    renderComp(comp); twinRows($("#tbComp"), comp);
-    twinRows($("#tbGrano"), chartData.grano);
-    var d = chartData.dia;
-    renderPeriodo(d);
-    $("#diaSub").textContent = d.length ? (d.length === 1 ? fmtDate(d[0].fecha) : "Del " + fmtDate(d[0].fecha) + " al " + fmtDate(d[d.length - 1].fecha)) : "";
-    $("#tbDia").innerHTML = d.length ? d.map(function(p){
-      return "<tr><td>" + fmtDate(p.fecha) + '</td><td class="num">' + p.n + '</td><td class="num">' + fmtKg(p.origen) +
-        '</td><td class="num">' + fmtPct(pctNum(p.merma, p.origen)) + '</td><td class="num">' + fmtKg(p.fin) + "</td></tr>";
-    }).join("") : '<tr class="empty"><td colspan="5">Sin datos.</td></tr>';
+    renderFiles(); renderAvisos(base);
+    renderHist();
     verTodas = false;
     tablaSucia = true;
     if (tab === "cartas") renderTabla();
     renderPend(); updateExport(base.length);
-    renderCharts();
   }
 
   /* ---------- carga de archivos ---------- */
@@ -2114,6 +2174,7 @@
     if (!list.length) return;
     var buf;
     try { buf = buildImportcert(list); } catch(e){ toast("No se pudo armar el IMPORTCERT."); return; }
+    histGuardar(list);
     saveFile("IMPORTCERT " + stamp("-") + ".xlsx", buf,
       "IMPORTCERT listo · " + list.length + " cartas" + (left ? " · " + left + " quedaron afuera (" + (hasPend() ? "no pendientes o con aviso" : "con aviso") + ")" : ""));
   }
@@ -3090,6 +3151,7 @@
       escuchas.forEach(function(f){ f(); });
       escuchas = [];
       archivos = new Map(); partes = new Map(); listos = {a:false, p:false};
+      hist = []; histListo = false;
       if (!u){ $("#userBox").hidden = true; rebuild(); gate("login"); return; }
       $("#userMail").textContent = u.email;
       $("#userBox").hidden = false;
@@ -3103,6 +3165,15 @@
         snap.forEach(function(d){ archivos.set(d.id, d.data({serverTimestamps:"estimate"})); });
         listos.a = true;
         programar();
+      }, errorDb));
+      escuchas.push(db.collection("historial").onSnapshot(function(snap){
+        hist = [];
+        snap.forEach(function(d){
+          var c = (d.data() || {}).cartas || {};
+          Object.keys(c).forEach(function(k){ var r = c[k]; r.fecha = deIso(r.fecha); r.flags = []; r.prod = r.grano; hist.push(r); });
+        });
+        histListo = true;
+        renderHist();
       }, errorDb));
       escuchas.push(db.collection("partes").onSnapshot(function(snap){
         partes = new Map();
@@ -4201,7 +4272,7 @@
       b.tabIndex = on ? 0 : -1;
       $("#view-" + t).hidden = !on;
     });
-    $("#filterbar").hidden = name === "cargar" || name === "facturas" || name === "acond" || name === "pacond" || name === "afact";
+    $("#filterbar").hidden = name !== "cargar";
     tipHide();
     try { localStorage.setItem(LS + ".tab", name); } catch(e){}
     try { if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name); } catch(e){}
