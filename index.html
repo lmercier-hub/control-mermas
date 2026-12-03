@@ -15,6 +15,7 @@
     --wheat:#E4C75B; --wheat-ink:#2A2106; --wheat-on-band:#EAD88E;
     --warn:#8A5800; --warn-bg:#FFF0D2; --bad:#A3261B; --bad-bg:#FCE6E2;
     --c-hum:#2A78D6; --c-otras:#B8860B; --c-kg:#1F7A37;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17;
     --st-good:#0CA30C; --st-warn:#FAB219; --st-none:#A9B2AA;
     --grid:#E8EDE6; --axis:#C4CFC5;
     --sans:"Cabin",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -29,6 +30,7 @@
       --wheat:#D9BA4A; --wheat-ink:#211A04; --wheat-on-band:#E2CD7C;
       --warn:#F0B452; --warn-bg:#31260F; --bad:#FF8B7B; --bad-bg:#3A1A16;
       --c-hum:#3987E5; --c-otras:#B58714; --c-kg:#3A9D52;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23;
       --st-good:#0CA30C; --st-warn:#FAB219; --st-none:#5C675F;
       --grid:#253027; --axis:#38463B;
       color-scheme:dark;
@@ -41,6 +43,7 @@
     --wheat:#D9BA4A; --wheat-ink:#211A04; --wheat-on-band:#E2CD7C;
     --warn:#F0B452; --warn-bg:#31260F; --bad:#FF8B7B; --bad-bg:#3A1A16;
     --c-hum:#3987E5; --c-otras:#B58714; --c-kg:#3A9D52;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23;
     --st-good:#0CA30C; --st-warn:#FAB219; --st-none:#5C675F;
     --grid:#253027; --axis:#38463B;
     color-scheme:dark;
@@ -500,6 +503,14 @@
         </details>
       </section>
 
+      <section class="card" aria-labelledby="hCam">
+        <div class="card-head"><h2 id="hCam">Camiones por día</h2><span class="sub" id="camSub"></span></div>
+        <div class="card-body"><div class="legend" id="camLegend"></div><div class="chart" id="chCam"></div></div>
+        <details class="twin"><summary>Ver datos</summary>
+          <div class="scroll"><table><thead id="thCam"></thead><tbody id="tbCam"></tbody></table></div>
+        </details>
+      </section>
+
     </div>
   </section>
 
@@ -883,7 +894,7 @@
   </section>
 </main>
 
-<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 3/12/26 a</p>
+<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 3/12/26 b</p>
 
 <div class="tip" id="tip" role="status" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1657,6 +1668,65 @@
     });
   }
 
+  /* columnas apiladas: camiones por día, un color fijo por entregador */
+  // El color sigue al entregador (no al orden): La Costa siempre azul, Entregas del Sur naranja, etc.
+  var CAM_ORDEN = ["La Costa Cereales", "Entregas del Sur", "Williams Entregas", "Cargill", "ACA"];
+  function camSeries(nombres){
+    var conocidos = CAM_ORDEN.filter(function(n){ return nombres.indexOf(n) >= 0; });
+    var otros = nombres.filter(function(n){ return CAM_ORDEN.indexOf(n) < 0; });
+    var ser = conocidos.map(function(n){ return {key:n, label:n, color:"var(--s" + (CAM_ORDEN.indexOf(n) + 1) + ")"}; });
+    if (otros.length) ser.push({key:"__otros", label:otros.length === 1 ? otros[0] : "Otros", color:"var(--s6)", miembros:otros});
+    return ser;
+  }
+  function camSerieDe(ser, comprador){
+    for (var i = 0; i < ser.length; i++) if (ser[i].key === comprador || (ser[i].miembros && ser[i].miembros.indexOf(comprador) >= 0)) return ser[i].key;
+    return null;
+  }
+  function stackChart(el, pts, ser){
+    el.replaceChildren();
+    if (!pts.length){ var e = document.createElement("div"); e.className = "chart-empty"; e.textContent = "Sin fechas de descarga para mostrar."; el.appendChild(e); return; }
+    var W = Math.max(el.clientWidth, 280), H = 240, padL = 40, padR = 8, top = 24, axisH = 26;
+    var plotW = W - padL - padR, plotH = H - top - axisH;
+    var maxV = Math.max.apply(null, pts.map(function(p){ return p.total; }));
+    var step = Math.max(1, Math.round(niceStep(maxV / 4))), max = Math.max(step, Math.ceil(maxV / step) * step);
+    function y(v){ return top + plotH - v / max * plotH; }
+    var s = svg("svg", {viewBox:"0 0 " + W + " " + H, width:W, height:H, role:"img",
+      "aria-label":"Camiones por día: " + pts.length + " días, máximo " + maxV + " camiones"}, el);
+    for (var v = 0; v <= max; v += step){
+      var gy = Math.round(y(v)) + 0.5;
+      svg("line", {x1:padL, x2:W - padR, y1:gy, y2:gy, style:"stroke:var(" + (v === 0 ? "--axis" : "--grid") + ");stroke-width:1"}, s);
+      svg("text", {x:padL - 8, y:gy + 4, "text-anchor":"end", style:"fill:var(--muted);font-size:11px", text:String(v)}, s);
+    }
+    var band = plotW / pts.length, bw = Math.min(24, Math.max(2, band * 0.64));
+    var every = Math.max(1, Math.ceil(46 / band)), imax = 0;
+    pts.forEach(function(p, i){ if (p.total > pts[imax].total) imax = i; });
+    pts.forEach(function(p, i){
+      var cx = padL + band * i + band / 2, base = top + plotH, capas = ser.filter(function(sr){ return p.by[sr.key]; });
+      var hit = svg("rect", {"class":"hit", x:padL + band * i, y:top, width:band, height:plotH, rx:4, tabindex:0,
+        "aria-label":fmtDate(p.fecha) + ": " + p.total + " camiones, " + capas.map(function(sr){ return sr.label + " " + p.by[sr.key]; }).join(", ")}, s);
+      capas.forEach(function(sr, k){
+        var h = p.by[sr.key] / max * plotH, ult = k === capas.length - 1, alto = Math.max(h - (ult ? 0 : 2), 1);
+        if (ult) svg("path", {d:colTop(cx - bw / 2, base - alto, bw, alto, 4), style:"fill:" + sr.color + ";pointer-events:none"}, s);
+        else svg("rect", {x:cx - bw / 2, y:base - alto, width:bw, height:alto, style:"fill:" + sr.color + ";pointer-events:none"}, s);
+        base -= h;
+      });
+      if (i % every === 0) svg("text", {x:cx, y:H - 8, "text-anchor":"middle", style:"fill:var(--muted);font-size:11px;pointer-events:none", text:p.fecha.d + "/" + p.fecha.m}, s);
+      if (i === imax) svg("text", {x:cx, y:y(p.total) - 7, "text-anchor":"middle", style:"fill:var(--ink);font-size:11.5px;font-weight:600;pointer-events:none", text:String(p.total)}, s);
+      bindTip(hit, function(){
+        return {title:fmtDate(p.fecha) + " · " + p.total + (p.total === 1 ? " camión" : " camiones"), rows:capas.map(function(sr){
+          return {color:sr.color, v:String(p.by[sr.key]), k:sr.label};
+        })};
+      });
+    });
+  }
+  function camPoints(list, ser){
+    var m = group(list.filter(function(r){ return r.fecha; }), function(r){ return dateKey(r.fecha); });
+    return Array.from(m.keys()).sort(function(a, b){ return a - b; }).map(function(k){
+      var rs = m.get(k), by = {};
+      rs.forEach(function(r){ var key = camSerieDe(ser, r.comprador); if (key) by[key] = (by[key] || 0) + 1; });
+      return {fecha:rs[0].fecha, total:rs.length, by:by};
+    });
+  }
   function mermaRows(groups){
     return Array.from(groups.entries()).map(function(e){
       var t = sums(e[1]);
@@ -1685,6 +1755,7 @@
     hbarChart($("#chMes"), chartData.mes, "mes");
     hbarChart($("#chGrano"), chartData.grano, "grano");
     colChart($("#chDia"), chartData.dia);
+    stackChart($("#chCam"), chartData.cam, chartData.ser);
   }
 
   function fileItem(f, i){
@@ -1805,7 +1876,16 @@
     var meses = mermaRows(porMes).sort(function(a, b){ return a.label.localeCompare(b.label); }).map(function(r){
       var p = r.label.split("-"); r.label = MESES[+p[1] - 1] + " " + p[0]; return r;
     });
-    chartData = {grano:mermaRows(group(list, function(r){ return r.grano; })), dia:diaPoints(list), mes:meses};
+    var ser = camSeries(Array.from(new Set(list.map(function(r){ return r.comprador; }))).sort());
+    chartData = {grano:mermaRows(group(list, function(r){ return r.grano; })), dia:diaPoints(list), mes:meses, cam:camPoints(list, ser), ser:ser};
+    var cp = chartData.cam;
+    $("#camLegend").innerHTML = ser.map(function(sr){ return '<span><i class="sw" style="background:' + sr.color + '"></i>' + esc(sr.label) + "</span>"; }).join("");
+    $("#camSub").textContent = cp.length ? list.filter(function(r){ return r.fecha; }).length + " camiones en " + cp.length + (cp.length === 1 ? " día" : " días") +
+      " · promedio " + String(Math.round(list.filter(function(r){ return r.fecha; }).length / cp.length * 10) / 10).replace(".", ",") + " por día" : "";
+    $("#thCam").innerHTML = "<tr><th>Fecha</th>" + ser.map(function(sr){ return '<th class="num">' + esc(sr.label) + "</th>"; }).join("") + '<th class="num">Total</th></tr>';
+    $("#tbCam").innerHTML = cp.length ? cp.map(function(p){
+      return "<tr><td>" + fmtDate(p.fecha) + "</td>" + ser.map(function(sr){ return '<td class="num">' + (p.by[sr.key] || "–") + "</td>"; }).join("") + '<td class="num"><b>' + p.total + "</b></td></tr>";
+    }).join("") : '<tr class="empty"><td colspan="2">Sin datos.</td></tr>';
     twinRows($("#tbMes"), meses);
     twinRows($("#tbGrano"), chartData.grano);
     var d = chartData.dia;
