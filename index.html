@@ -883,7 +883,7 @@
   </section>
 </main>
 
-<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 1/12/26 c</p>
+<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 3/12/26 a</p>
 
 <div class="tip" id="tip" role="status" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -3653,6 +3653,54 @@
         if (ctgs.some(function(c){ return c.facturaDet; })) ok(!otra, otra ? "El detalle es de la factura " + otra.facturaDet + ", no de la " + f.numero : "El detalle indica esta misma factura (" + f.numero + ")");
       }
     },
+    {
+      // Factura con un renglón por CTG y concepto ("12,34 1000 | SOJA | CTG ... | FUMIGADO 1.000,00 12.340,00"): cantidad en TN.
+      // El detalle son los romaneos (uno por camión) con los kg de ingreso, sin importes: el cruce va por kilos.
+      id:"agrofusion", nombre:"Agrofusión Quequén SRL", corto:"Agrofusión",
+      test:/agro\s*fusi[oó]n|30-?71867788-?9/i,
+      esFactura:function(t){ return /Factura/i.test(t) && /\|\s*CTG\s*\d{11}/i.test(t); },
+      esTicket:function(t){ return /Romaneo\s+Nro/i.test(t); },
+      ignorar:function(t){ return /Detalle\s+de\s+movimientos\s+de\s+granos/i.test(t) ? "el reporte de movimientos no hace falta: el control se hace con la factura y los romaneos." : ""; },
+      factura:function(t){
+        var fechas = t.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || [];
+        var f = {
+          numero:afBusca(/(\d{4,5}-\d{8})/, t), fecha:afFecha(fechas[0]), vencimiento:afFecha(fechas[1]),
+          empresa:afEmpresa(t), especie:"", moneda:"ARS", tcInfo:afNum(afBusca(/\bTC\s*([\d.,]+)/i, t)), lineas:[]
+        };
+        var porCtg = {}, re = /^\s*([\d.,]+)\s+(\d+)\s*\|\s*([^|\n]+?)\s*\|\s*CTG\s*(\d{11,12})\s*\|\s*([^\d\n]+?)\s+([\d.,]+)\s+([\d.]+,\d{2})\s*$/gm, m;
+        while ((m = re.exec(t))){
+          var ctg = afCtg(m[4]), k = afConcepto(m[5]);
+          if (!f.especie) f.especie = m[3];
+          if (!porCtg[ctg]){ porCtg[ctg] = {cp:"", ctg:ctg, importe:0, tn:0, precio:afNum(m[6]), conceptos:afConVacio()}; f.lineas.push(porCtg[ctg]); }
+          var l = porCtg[ctg], tn = afNum(m[1]), imp = afNum(m[7]);
+          l.importe += imp; l.conceptos[k] += imp; l.tn = Math.max(l.tn, tn);
+          if (Math.abs(tn * afNum(m[6]) - imp) > 1) l.cuentaMal = (l.cuentaMal || 0) + 1;
+        }
+        // Totales: subtotal · otros · neto · IVA · % IVA · $ total
+        var lt = t.split("\n").filter(function(x){ return /\$\s*[\d.]+,\d{2}\s*$/.test(x); })[0] || "";
+        var n = (lt.match(/\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map(afNum);
+        if (n.length >= 4){
+          f.total = n[n.length - 1]; f.subtotal = n[0];
+          var ri = n.length - 2, tasa = n[ri] === 21 || n[ri] === 10.5;
+          f.iva = n[tasa ? ri - 1 : ri]; f.neto = n[tasa ? ri - 2 : ri - 1];
+        }
+        f.descMonto = f.subtotal != null && f.neto != null && f.subtotal - f.neto > 1 ? f.subtotal - f.neto : 0;
+        f.descPct = f.descMonto && f.subtotal ? Math.round(f.descMonto / f.subtotal * 10000) / 100 : 0;
+        return f;
+      },
+      ticket:function(t){
+        var tod = function(re){ var out = [], m; while ((m = re.exec(t))) out.push(afNum(m[1])); return out; };
+        // Pesajes: procedencia, ingreso y salida; se usa el de ingreso (el segundo)
+        var br = tod(/Bruto:\s*(\d+)/g), ta = tod(/Tara:\s*(\d+)/g), ne = tod(/Neto:\s*(\d+)/g);
+        return {
+          ticket:afBusca(/Romaneo\s+Nro\.?:?\s*(\d+)/i, t), fecha:afFecha(afBusca(/Fecha:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i, t)),
+          cp:afBusca(/CPE:\s*(\d{5}-\d{8})/i, t), ctg:afCtg(afBusca(/CTG:\s*(\d{11,12})/i, t)), especie:afBusca(/Grano:\s*([A-ZÁÉÍÓÚÑ ]+)/i, t),
+          kgBruto:br.length > 1 ? br[1] : null, kgTara:ta.length > 1 ? ta[1] : null, kgNeto:ne.length > 1 ? ne[1] : null,
+          hum:afNum(afBusca(/^\s*h\s+(\d{1,2},\d)\s*$/im, t)), kgFinal:afNum(afBusca(/Total\s+kilogramos\s+netos:\s*(\d+)/i, t)),
+          conceptos:null, total:null
+        };
+      }
+    },
     // Todavía sin lector: se reconocen para agrupar las facturas importadas y avisar al cargar un PDF
     {id:"vittori", nombre:"Vittori Cereales SRL", corto:"Vittori", test:/vittori/i},
     {
@@ -3728,12 +3776,16 @@
   function afLeer(docs){
     var out = {facturas:[], tickets:[], avisos:[]};
     docs.forEach(function(d){
+      var ignorado = false;
       d.paginas.forEach(function(t, i){
+        if (ignorado) return; // el resto de un archivo que no hace falta (ej. hoja 2 del reporte de movimientos)
         var p = null;
         for (var j = 0; j < AF_PROVS.length; j++) if (AF_PROVS[j].test.test(t)){ p = AF_PROVS[j]; break; }
         var donde = d.nombre + (d.paginas.length > 1 ? " (hoja " + (i + 1) + ")" : "");
         if (!p){ out.avisos.push(donde + ": no reconozco la acondicionadora. Por ahora el lector conoce: " + afConLector() + "."); return; }
         if (!p.factura){ out.avisos.push(donde + ": es de " + p.corto + ", pero todavía no sé leer sus facturas. Por ahora cargala desde el panel anterior."); return; }
+        var ign = p.ignorar ? p.ignorar(t) : "";
+        if (ign){ ignorado = true; out.avisos.push(d.nombre + ": " + ign); return; }
         if (p.esFactura(t)){
           var f = p.factura(t); f.prov = p.id; f.archivo = d.nombre;
           // La misma factura dos veces (original y duplicado en el mismo PDF) se cuenta una sola
@@ -3770,6 +3822,11 @@
         if (!k){ ok(false, "CTG " + l.ctg + ": falta su ticket en el detalle (sin el ticket no hay toneladas" + (l.conceptos ? "" : " ni desglose") + ")"); return; }
         var ivaF = f.neto ? 1 + (f.iva || 0) / f.neto : 1.21;
         if (porDetalle) ok(k.total != null, "CTG " + l.ctg + ": está en la factura y en el detalle" + (k.total != null ? " ($ " + afMoney(k.total) + ", " + k.kgNeto + " kg)" : ", pero no pude leer su importe"));
+        else if (k.total == null && l.tn && k.kgNeto){
+          // El detalle no trae importes (Agrofusión): la factura cobra toneladas de ingreso y el romaneo tiene esos kilos
+          ok(Math.abs(l.tn * 1000 - k.kgNeto) <= 10, "CTG " + l.ctg + ": la factura cobra " + String(l.tn).replace(".", ",") + " TN y el romaneo dice " + k.kgNeto + " kg de ingreso");
+          ok(!l.cuentaMal, "CTG " + l.ctg + ": toneladas × precio ($ " + afMoney(l.precio) + "/TN) da lo que cobra la factura ($ " + afMoney(l.importe) + ")");
+        }
         else if (k.total == null && k.kgServicio && k.precio){
           // No se pudo leer el importe: se controla con los kg de servicio y el precio del grano del mismo ticket
           var desdeKg = k.kgServicio * k.precio / 1000 / ivaF, tolKg = 3 * k.precio / 1000 / ivaF;
