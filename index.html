@@ -894,7 +894,7 @@
   </section>
 </main>
 
-<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 3/12/26 b</p>
+<p class="foot">Los archivos se leen en esta computadora; en la base compartida se guardan solo los datos que usa el tablero. Merma de humedad según la tabla “% de humedad” vigente (con manipuleo). · Versión 14/12/26 a</p>
 
 <div class="tip" id="tip" role="status" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -3844,7 +3844,80 @@
     },
     {id:"seac", nombre:"SEAC SRL", corto:"SEAC", test:/\bSEAC\b/i},
     {id:"bahia", nombre:"Acondicionadora Cereales Bahia SA", corto:"Cereales Bahía", test:/cereales\s+bah[ií]a/i},
-    {id:"agroworld", nombre:"Agro World", corto:"Agro World", test:/agro\s*world/i}
+    {
+      // Factura por kilos totales del período, sin CTG: renglones "Paritaria C/100 Kgs. 316900 21.00 967.2000 3065056.80"
+      // (kg, alícuota, precio cada 100 kg, importe). Números en formato 1,234,567.89. El detalle ("Detalle factura de gastos")
+      // trae un renglón por camión con kilos y tarifa en columnas (Secada, Fumigada, Traspile/Flete, Zarandeo, Paritaria,
+      // Ventilado): la columna de cada número se sabe por su posición en la hoja.
+      id:"agroworld", nombre:"Agro World", corto:"Agro World", ctgDelDetalle:true,
+      test:/agro[\s-]*world|30709196304/i,
+      esFactura:function(t){ return /FACTURA/i.test(t) && /C\/100\s*Kgs/i.test(t) && !/DETALLE\s+FACTURA/i.test(t); },
+      esTicket:function(t){ return /DETALLE\s+FACTURA\s+DE\s+GASTOS/i.test(t); },
+      factura:function(t){
+        var us = function(x){ x = String(x || "").replace(/[$\s,]/g, ""); var n = parseFloat(x); return isFinite(n) ? n : null; };
+        var pv = afBusca(/Punto\s+de\s+Venta:\s*(\d+)/i, t), nro = afBusca(/Comp\.?\s*Nro\.?:\s*(\d+)/i, t);
+        var f = {
+          numero:pv && nro ? pv.padStart(4, "0") + "-" + nro.padStart(8, "0") : "",
+          fecha:afFecha(afBusca(/Fecha\s+de\s+Emisi[oó]n:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i, t)),
+          vencimiento:afFecha(afBusca(/Fecha\s+de\s+Vencimiento:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i, t)),
+          empresa:afEmpresa(afBusca(/Se[ñn]or\(es\):\s*(.+)/i, t)),
+          especie:/MA[IÍ]Z/i.test(afBusca(/^(.*ENTREGADO\s+DESDE.*)$/im, t)) ? "Maíz" : afBusca(/^\s*([A-ZÁÉÍÓÚÑ ]+?)\s+ENTREGADO/im, t),
+          moneda:"ARS", tcInfo:afNum(afBusca(/TC\s+BNA[^$]*\$\s*([\d.,]+)/i, t)), tramos:[], lineas:[]
+        };
+        var re = /^\s*([A-Za-zÁÉÍÓÚáéíóú ]+?)\s+C\/100\s*Kgs\.?\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)\s+([\d.,]+)\s*$/gim, m;
+        while ((m = re.exec(t))) f.tramos.push({c:afConcepto(m[1]), kg:us(m[2]), precio:us(m[3]), imp:us(m[4])});
+        f.subtotal = us(afBusca(/Importe\s+Neto\s+Gravado:\s*\$\s*([\d.,]+)/i, t));
+        f.neto = f.subtotal;
+        var iva = 0, ri = /I\.V\.A\.\s*[\d.]+%\s*\$\s*([\d.,]+)/gi, mi;
+        while ((mi = ri.exec(t))) iva += us(mi[1]) || 0;
+        f.iva = iva;
+        f.total = us(afBusca(/^\s*TOTAL\s*\$\s*([\d.,]+)/im, t));
+        f.descPct = 0; f.descMonto = 0;
+        return f;
+      },
+      tickets:function(t, ws){
+        var us = function(x){ var n = parseFloat(String(x || "").replace(/,/g, "")); return isFinite(n) ? n : null; };
+        var nro = afBusca(/N[º°o]\s*(\d{4}-\d{8})/, t), out = [];
+        if (!ws || !ws.length) return out;
+        var lines = renglones(ws.map(function(w){ return {t:w.t, x:w.x, y:w.y, h:w.h}; }));
+        var cab = lines.filter(function(l){ return /Secada/i.test(l.t) && /Paritaria/i.test(l.t); })[0];
+        var kil = lines.filter(function(l){ return (l.t.match(/Kilos/gi) || []).length >= 3; })[0];
+        if (!cab || !kil) return out;
+        var nombres = cab.ws.filter(function(w){ return /^(secada|fumigada|traspile|zarandeo|paritaria|ventilado)/i.test(w.t); }).map(function(w){ return w.t; });
+        var cols = kil.ws.filter(function(w){ return /^Kilos$/i.test(w.t); }).map(function(w, i){ return {x:w.x, c:afConcepto(nombres[i] || "otros")}; });
+        lines.forEach(function(l){
+          var iCtg = -1;
+          l.ws.forEach(function(w, i){ if (iCtg < 0 && /^0?10[12]\d{8}$/.test(w.t)) iCtg = i; });
+          if (iCtg < 0) return;
+          var k = {ticket:l.ws[iCtg - 1] ? l.ws[iCtg - 1].t : "", fecha:afFecha(l.ws[0].t), cp:"", ctg:afCtg(l.ws[iCtg].t), especie:"", factura:nro,
+            kgNeto:null, hum:null, conceptos:afConVacio(), total:0, tarifas:[]};
+          var resto = l.ws.slice(iCtg + 1);
+          for (var i = 0; i + 1 < resto.length; i += 2){
+            var kg = us(resto[i].t), tar = us(resto[i + 1].t);
+            if (kg == null || tar == null) continue;
+            var col = cols.reduce(function(a, c){ return Math.abs(c.x - resto[i].x) < Math.abs(a.x - resto[i].x) ? c : a; }, cols[0]);
+            var imp = Math.round(kg / 100 * tar * 100) / 100;
+            k.conceptos[col.c] += imp; k.total += imp; k.tarifas.push({c:col.c, kg:kg, precio:tar});
+            k.kgNeto = Math.max(k.kgNeto || 0, kg);
+          }
+          k.total = Math.round(k.total * 100) / 100;
+          out.push(k);
+        });
+        return out;
+      },
+      ticket:function(){ return {}; },
+      // Cada tramo de la factura (concepto + precio cada 100 kg) tiene que dar los kilos y el importe de los camiones del detalle
+      controles:function(f, ctgs, ok){
+        f.tramos.forEach(function(tr){
+          ok(Math.abs(tr.kg / 100 * tr.precio - tr.imp) <= 1, AF_CONCEPTO_TXT[tr.c] + " a $ " + afMoney(tr.precio) + " cada 100 kg: " + tr.kg + " kg × precio da $ " + afMoney(tr.imp));
+          var kg = 0;
+          ctgs.forEach(function(c){ (c.tarifas || []).forEach(function(x){ if (x.c === tr.c && Math.abs(x.precio - tr.precio) < 0.01) kg += x.kg; }); });
+          ok(Math.abs(kg - tr.kg) <= 1, AF_CONCEPTO_TXT[tr.c] + " a $ " + afMoney(tr.precio) + ": la factura cobra " + tr.kg + " kg y los camiones del detalle suman " + kg + " kg");
+        });
+        var otra = ctgs.filter(function(c){ return c.facturaDet && c.facturaDet !== f.numero; })[0];
+        if (ctgs.some(function(c){ return c.facturaDet; })) ok(!otra, otra ? "El detalle es de la factura " + otra.facturaDet + ", no de la " + f.numero : "El detalle indica esta misma factura (" + f.numero + ")");
+      }
+    }
   ];
   function afConLector(){ return AF_PROVS.filter(function(p){ return p.factura; }).map(function(p){ return p.corto; }).join(", "); }
   function afProv(id){ for (var i = 0; i < AF_PROVS.length; i++) if (AF_PROVS[i].id === id) return AF_PROVS[i]; return null; }
@@ -3872,7 +3945,7 @@
           if (!out.facturas.some(function(x){ return x.prov === f.prov && x.numero && x.numero === f.numero; })) out.facturas.push(f);
         }
         else if (p.esTicket(t)){
-          (p.tickets ? p.tickets(t) : [p.ticket(t)]).forEach(function(k){
+          (p.tickets ? p.tickets(t, d.ws && d.ws[i]) : [p.ticket(t)]).forEach(function(k){
             k.prov = p.id; k.archivo = d.nombre; k.ocr = !!(d.ocr && d.ocr[i]);
             if (!out.tickets.some(function(x){ return x.prov === k.prov && x.ctg && x.ctg === k.ctg; })) out.tickets.push(k);
           });
@@ -3887,6 +3960,10 @@
     var usados = {};
     var res = leido.facturas.map(function(f){
       var p = afProv(f.prov), ctgs = [], ch = [];
+      // La factura no lista CTG (Agro World): se toman los del detalle de esa misma factura, con el importe del detalle
+      if (p.ctgDelDetalle && !f.lineas.length) leido.tickets.forEach(function(k){
+        if (k.prov === f.prov && (!k.factura || k.factura === f.numero)) f.lineas.push({cp:k.cp || "", ctg:k.ctg, importe:null});
+      });
       var ok = function(cond, txt){ ch.push({ok:!!cond, txt:txt}); };
       f.lineas.forEach(function(l){
         var k = null;
@@ -3895,13 +3972,13 @@
         // La factura trae solo la lista de CTG (AP Multiagro): el importe de cada uno sale del detalle
         var porDetalle = l.importe == null;
         if (porDetalle) l.importe = k ? k.total : null;
-        ctgs.push({facturaDet:k && k.factura ? k.factura : "", ctg:l.ctg, cp:l.cp || (k && k.cp) || "", importe:l.importe, ticket:k ? k.ticket : "", fecha:k ? k.fecha : "",
+        ctgs.push({facturaDet:k && k.factura ? k.factura : "", tarifas:k && k.tarifas ? k.tarifas : null, ctg:l.ctg, cp:l.cp || (k && k.cp) || "", importe:l.importe, ticket:k ? k.ticket : "", fecha:k ? k.fecha : "",
           kgBruto:k ? k.kgBruto : null, kgTara:k ? k.kgTara : null, kgNeto:k ? k.kgNeto : null, hum:k ? k.hum : null,
           mermaHumKg:k ? k.mermaHumKg : null, kgFinal:k ? k.kgFinal : null, kgServicio:k ? k.kgServicio : null, precio:k ? k.precio || null : null, ocr:!!(k && k.ocr),
           conceptos:l.conceptos || (k ? k.conceptos : null)});
         if (!k){ ok(false, "CTG " + l.ctg + ": falta su ticket en el detalle (sin el ticket no hay toneladas" + (l.conceptos ? "" : " ni desglose") + ")"); return; }
         var ivaF = f.neto ? 1 + (f.iva || 0) / f.neto : 1.21;
-        if (porDetalle) ok(k.total != null, "CTG " + l.ctg + ": está en la factura y en el detalle" + (k.total != null ? " ($ " + afMoney(k.total) + ", " + k.kgNeto + " kg)" : ", pero no pude leer su importe"));
+        if (porDetalle) ok(k.total != null, "CTG " + l.ctg + ": " + (p.ctgDelDetalle ? "en el detalle" : "está en la factura y en el detalle") + (k.total != null ? " ($ " + afMoney(k.total) + ", " + k.kgNeto + " kg)" : ", pero no pude leer su importe"));
         else if (k.total == null && l.tn && k.kgNeto){
           // El detalle no trae importes (Agrofusión): la factura cobra toneladas de ingreso y el romaneo tiene esos kilos
           ok(Math.abs(l.tn * 1000 - k.kgNeto) <= 10, "CTG " + l.ctg + ": la factura cobra " + String(l.tn).replace(".", ",") + " TN y el romaneo dice " + k.kgNeto + " kg de ingreso");
@@ -4260,7 +4337,7 @@
         return doc.getPage(i).then(function(pg){
           return palabrasPdf(pg).then(function(ws){
             var t = renglones(ws).map(function(l){ return l.t; }).join("\n");
-            if ((t.match(/\d/g) || []).length >= 40){ out.push({t:t, ocr:false}); return; }
+            if ((t.match(/\d/g) || []).length >= 40){ out.push({t:t, ocr:false, ws:ws}); return; }
             if (avance) avance(file.name + (doc.numPages > 1 ? " (hoja " + i + ")" : "") + ": la hoja es una imagen, la leo con OCR…");
             return afOcrHoja(pg).then(function(o){ out.push({t:o, ocr:true}); });
           });
@@ -4280,7 +4357,7 @@
     var docs = [];
     files.reduce(function(pr, f){
       return pr.then(function(){
-        return afPaginas(f, prog).then(function(p){ docs.push({nombre:f.name, paginas:p.map(function(x){ return x.t; }), ocr:p.map(function(x){ return x.ocr; })}); },
+        return afPaginas(f, prog).then(function(p){ docs.push({nombre:f.name, paginas:p.map(function(x){ return x.t; }), ocr:p.map(function(x){ return x.ocr; }), ws:p.map(function(x){ return x.ws || null; })}); },
           function(e){ docs.push({nombre:f.name, paginas:[], error:e && e.message ? e.message : "no se pudo abrir"}); });
       });
     }, Promise.resolve()).then(function(){
