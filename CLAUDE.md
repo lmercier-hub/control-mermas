@@ -49,7 +49,7 @@ los compradores y arma el archivo IMPORTCERT para importar certificados en Finne
   | Cebada forrajera | 1934 | COMCEBADAFORRAJERA |
 
 - La forrajera se reconoce por "forraj" o abreviada ("CEBADA FOR"); cualquier otra cebada (incluida "CEB.MONTOY") es cervecera.
-- Pellets, urea y fertilizantes no son grano y se descartan. AGD se certifica a mano (no tiene perfil).
+- Pellets, urea y fertilizantes no son grano y se descartan.
 
 ## Archivos que reconoce (`PERFILES` en el JS)
 - **Finnegans (cuadro 1):** el listado recortado con "Carta de porte" + "Ctg", o el "Reporte de Control de Entregas" completo. En el reporte completo, pendiente = "Certificada" vacía.
@@ -60,6 +60,7 @@ los compradores y arma el archivo IMPORTCERT para importar certificados en Finne
   - **Entregas del Sur:** C/ Porte, Hdad, Bruto, Tara, Neto. Su "Neto" ya viene con la humedad (y "Merm.") descontada: es la descarga final. Por eso kg recibidos = Bruto − Tara y kg finales = Neto (corregido el 24/11/2026; antes tomaba el Neto como recibido y descontaba la humedad dos veces). Verificado contra el certificado de descarga de Sitio 0: bruto 45280 − tara 15680 = 29600, humedad soja 14,2 % → 482 kg por tabla → descarga 29118.
   - **ACA:** Kg.Netos, %Hum., Kg.Netos S/M. No trae grano: se le agrega una columna "Grano" o se elige en la ficha del archivo.
   - **La Costa Cereales:** ya viene en formato IMPORTCERT.
+  - **AGD (reporte de Calidad), desde 16/12/2026:** Fecha, NRO CP/CTG, Producto, Kg Brutos, % Humedad, Kg Merma, Kg Netos. Recibido = Kg Brutos; kg finales = Kg Brutos − Kg Merma (criterio de Luis; "Kg Netos" NO se usa). Bandera `finCalc` del perfil. Solo trae el CTG: la carta de porte se completa desde Finnegans en `computeMatches()` cuando el CTG cruza; sin pendiente en Finnegans queda con aviso "Falta la carta de porte". AGD redondea su merma a la decena de kg: con la regla de 1 kg, ~1/3 de la soja sale con aviso de merma distinta y las diferencias negativas de 2–5 kg no entran al IMPORTCERT (Luis decidió mantener 1 kg para todos). El reporte de **Descargas** de AGD (Kgs Descarga, sin humedad) no se usa: muestra un mensaje que pide el de Calidad.
 - **Excel que en realidad son tablas web (HTML guardado como .xls):** por ejemplo el IMPORTCERT que baja La Costa Cereales. Los lee `leerLibro()` como texto, porque el lector de Excel perdía la fila de encabezado (viene sin `<tr>`) y daba vuelta las fechas d/m/aaaa.
 - **Para sumar un comprador nuevo:** agregar un perfil en `PERFILES` con `test` (reconoce el encabezado) y `cols` (dónde está cada dato). Después comparar los totales contra un cálculo aparte antes de subirlo.
 

@@ -556,6 +556,7 @@
         <div class="chips">
           <span class="chip">Cargill</span><span class="chip">Cargill con hoja Calidad</span><span class="chip">Williams Entregas</span>
           <span class="chip">Entregas del Sur</span><span class="chip">ACA (agregar columna Grano)</span><span class="chip">La Costa Cereales (IMPORTCERT)</span>
+          <span class="chip">AGD (reporte de Calidad)</span>
         </div>
       </div>
     </section>
@@ -1234,7 +1235,11 @@
     for (i = 0; i < dn.length && !desc; i++){ sn = dn[i]; h = detectDesc(aoaOf(sn)); if (h) desc = {aoa:aoaOf(sn), r:h.r, m:h.m}; }
     var cn = ordered("calidad");
     for (i = 0; i < cn.length && !cal; i++){ sn = cn[i]; h = detectCal(aoaOf(sn)); if (h) cal = {aoa:aoaOf(sn), r:h.r, m:h.m}; }
-    if (!desc) throw new Error("todavía no reconozco este formato de comprador");
+    if (!desc){
+      var hk0 = (aoaOf(wb.SheetNames[0])[0] || []).map(k);
+      if (has(hk0, "nrocpctg") && has(hk0, "kgsdescarga")) throw new Error("este es el reporte de Descargas de AGD: para AGD subí el reporte de Calidad (trae humedad y merma)");
+      throw new Error("todavía no reconozco este formato de comprador");
+    }
 
     var calMap = null;
     if (cal){
@@ -1331,7 +1336,13 @@
     {name:"Cargill",
      test:function(hk){ return has(hk, "pesonetoacertificar") && has(hk, "humedadpct") && has(hk, "ctg"); },
      cols:function(hk){ return {cp:pick(hk, [function(x){ return x.indexOf("cartadeporte") === 0; }]), ctg:hk.indexOf("ctg"), fecha:hk.indexOf("fechadescarga"),
-       prod:hk.indexOf("producto"), origen:hk.indexOf("pesoneto"), fin:hk.indexOf("pesonetoacertificar"), hum:hk.indexOf("humedadpct"), mhAc:hk.indexOf("humedad")}; }}
+       prod:hk.indexOf("producto"), origen:hk.indexOf("pesoneto"), fin:hk.indexOf("pesonetoacertificar"), hum:hk.indexOf("humedadpct"), mhAc:hk.indexOf("humedad")}; }},
+    {name:"AGD (Calidad)", finCalc:true,
+     // Reporte "Calidad" de AGD: NRO CP/CTG trae el CTG (la CP sale de Finnegans en el cruce).
+     // Kg finales = Kg Brutos − Kg Merma (criterio de Luis, 16/12/2026); "Kg Netos" no se usa.
+     test:function(hk){ return has(hk, "nrocpctg") && has(hk, "kgbrutos") && has(hk, "kgmerma"); },
+     cols:function(hk){ return {cp:hk.indexOf("nrocpctg"), ctg:hk.indexOf("nrocpctg"), fecha:hk.indexOf("fecha"), prod:hk.indexOf("producto"),
+       origen:hk.indexOf("kgbrutos"), hum:hk.indexOf("pcthumedad"), mhAc:hk.indexOf("kgmerma")}; }}
   ];
   function findPerfil(aoa){
     for (var r = 0; r < Math.min(aoa.length, 30); r++){
@@ -1374,6 +1385,8 @@
       var fin = m.fin >= 0 ? toNum(get.fin(row)) : null;
       if (fin === 0) fin = null;
       var mhAc = m.mhAc >= 0 ? toNum(get.mhAc(row)) : null;
+      // Perfiles sin columna de kg finales (AGD): finales = recibido − merma de humedad del comprador
+      if (h.P.finCalc && fin == null) fin = origen - (mhAc || 0);
       out.push(derive({
         fecha: parseDate(get.fecha(row)), cp: id.cp, ctg: id.ctg, prod: prod, noProd: !prod,
         origen: Math.round(origen), hum: hum == null ? null : ceil1(hum), humFix: humFix,
@@ -1452,7 +1465,10 @@
     });
     state.rows.forEach(function(r){
       var p = r.ctg ? byCtg.get(r.ctg) : (r.cp ? byCp.get(cpDigits(r.cp)) : null);
-      if (p) matchMap.set(rowKey(r), p);
+      if (!p) return;
+      // Compradores que solo informan el CTG (AGD): la carta de porte sale de Finnegans
+      if (!r.cp && p.cp){ r.cp = p.cp; derive(r); }
+      matchMap.set(rowKey(r), p);
     });
   }
   function matchOf(r){ return matchMap.get(rowKey(r)) || null; }
@@ -1797,7 +1813,7 @@
   var nfT = new Intl.NumberFormat("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
   function fmtT(kg){ return kg == null ? "–" : nfT.format(kg / 1000) + " t"; }
   // Comprador o entregador de cada carta, según el formato del archivo que la trajo
-  var COMPRADORES = [["la costa", "La Costa Cereales"], ["entregas del sur", "Entregas del Sur"], ["williams", "Williams Entregas"], ["aca", "ACA"], ["cargill", "Cargill"], ["descargas", "Cargill"]];
+  var COMPRADORES = [["la costa", "La Costa Cereales"], ["entregas del sur", "Entregas del Sur"], ["williams", "Williams Entregas"], ["aca", "ACA"], ["cargill", "Cargill"], ["agd (", "AGD"], ["agd-agro", "AGD"], ["descargas", "Cargill"]];
   function compradorDe(r){
     var f = String(fuenteDe(r) || ""), l = f.toLowerCase();
     for (var i = 0; i < COMPRADORES.length; i++) if (l === COMPRADORES[i][0] || l.indexOf(COMPRADORES[i][0]) >= 0 && COMPRADORES[i][0].length > 3) return COMPRADORES[i][1];
